@@ -78,11 +78,12 @@
   .k-teal .fol-row { cursor: pointer; padding: 3px 8px; margin: 1px -8px; border-radius: 8px; transition: background .15s; }
   .k-teal .fol-row:hover, .k-teal .fol-row:focus-visible, .k-teal .fol-row.pinned { background: rgba(255,255,255,0.18); outline: none; }
   .k-teal .fol-row .more { opacity: .7; font-size: 11px; margin-left: 4px; }
-  #kSpendRows { margin-top: 8px; border-top: 1px dashed rgba(28,31,35,0.18); padding-top: 6px; }
-  .k-lav .fol-row { display: flex; justify-content: space-between; font-size: 12.5px; cursor: pointer; padding: 3px 8px; margin: 1px -8px; border-radius: 8px; transition: background .15s; }
-  .k-lav .fol-row b { font-size: 14px; }
-  .k-lav .fol-row:hover, .k-lav .fol-row:focus-visible, .k-lav .fol-row.pinned { background: rgba(255,255,255,0.5); outline: none; }
-  .k-lav .fol-row .more { opacity: .6; font-size: 11px; margin-left: 4px; }
+  #kSpendRows, #kMsgRows { margin-top: 8px; border-top: 1px dashed rgba(28,31,35,0.18); padding-top: 6px; }
+  .k-lav .fol-row, .k-blue .fol-row { display: flex; justify-content: space-between; font-size: 12.5px; cursor: pointer; padding: 3px 8px; margin: 1px -8px; border-radius: 8px; transition: background .15s; }
+  .k-lav .fol-row b, .k-blue .fol-row b { font-size: 14px; }
+  .k-lav .fol-row:hover, .k-lav .fol-row:focus-visible, .k-lav .fol-row.pinned,
+  .k-blue .fol-row:hover, .k-blue .fol-row:focus-visible, .k-blue .fol-row.pinned { background: rgba(255,255,255,0.5); outline: none; }
+  .k-lav .fol-row .more, .k-blue .fol-row .more { opacity: .6; font-size: 11px; margin-left: 4px; }
   .fol-pop { position: fixed; z-index: 50; width: 290px; background: var(--panel); color: var(--ink); border-radius: 16px; padding: 16px; box-shadow: 0 18px 40px rgba(0,0,0,0.18); border: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity .15s ease-out, transform .15s ease-out; }
   .fol-pop.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
   .fol-pop .fp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -190,6 +191,7 @@
         <div class="lbl"><span>💬</span>ข้อความทักเพจ</div>
         <div class="val" id="kMsg">-</div>
         <div class="sub" id="kMsgSub">-</div>
+        <div id="kMsgRows"></div>
       </div>
       <div class="kpi k-mint">
         <div class="lbl"><span>🏠</span>การเข้าชมโครงการ</div>
@@ -339,6 +341,11 @@ function renderKpis() {
   document.getElementById('kMsg').textContent = fmtN(msgs) + ' ข้อความ';
   document.getElementById('kMsgSub').innerHTML =
     `ให้ข้อมูลติดต่อ ${fmtN(contacts)} ราย (${msgs ? ((contacts / msgs) * 100).toFixed(0) : 0}%)<br>${deltaHtml(msgs, prevM === null ? 0 : scopeVal('msgs', prevM))}`;
+  document.getElementById('kMsgRows').innerHTML = [
+    ['msgs', 'ข้อความทักเพจ', fmtN(msgs) + ' ข้อความ'],
+    ['contacts', 'ข้อมูลติดต่อ', fmtN(contacts) + ' ราย']
+  ].map(([ch, label, val]) =>
+    `<div class="fol-row" data-pop="msg" data-ch="${ch}" tabindex="0" title="ดูรายละเอียด${label}"><span>${label}<span class="more">ⓘ</span></span><b>${val}</b></div>`).join('');
 
   const visits = scopeVal('visits');
   document.getElementById('kVisit').textContent = fmtN(visits) + ' ราย';
@@ -451,9 +458,59 @@ function adPopupHtml(ch) {
     <div class="fp-note">งบใช้จริงรายเดือน ม.ค. – ${MONTHS[MONTHS.length - 1]} 2569 • แท่งเข้ม = เดือนที่เลือก</div>`;
 }
 
+// Message & Contact popup: 'msgs' or 'contacts' detail for the current scope and month
+function msgPopupHtml(ch) {
+  const isMsg = ch === 'msgs';
+  const unit = isMsg ? 'ข้อความ' : 'ราย';
+  const val = scopeVal(ch);
+  const keys = scopeKeys();
+  const msgs = scopeVal('msgs'), contacts = scopeVal('contacts'), visits = scopeVal('visits'), fbSpend = scopeVal('fbSpend');
+
+  let chip;
+  if (state.month === 'all' || state.month === 0) {
+    chip = `<span class="fp-chip flat">● ${state.month === 'all' ? 'ยอดรวมทั้งปี 2569' : 'เดือนแรกของปี'}</span>`;
+  } else {
+    const prev = scopeVal(ch, state.month - 1), d = val - prev;
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+    const pct = prev ? ` (${d > 0 ? '+' : ''}${((d / prev) * 100).toFixed(1)}%)` : '';
+    chip = `<span class="fp-chip ${cls}">${cls === 'up' ? '▲' : cls === 'down' ? '▼' : '●'} ${d >= 0 ? '+' : '−'}${fmtN(Math.abs(d))} ${unit}${pct} จากเดือนก่อน</span>`;
+  }
+
+  const pageRows = keys.map(k => `<div class="fp-cell"><span>${PAGES[k].name}</span><b>${fmtN(pageVal(k, ch))} ${unit}</b></div>`).join('');
+  const convCell = isMsg
+    ? `<div class="fp-cell"><span>ข้อมูลติดต่อที่ได้</span><b>${fmtN(contacts)} ราย (${msgs ? ((contacts / msgs) * 100).toFixed(0) : 0}%)</b></div>`
+    : `<div class="fp-cell"><span>อัตรา Contact / ข้อความ</span><b>${msgs ? ((contacts / msgs) * 100).toFixed(1) : '0.0'}% (${fmtN(msgs)} ข้อความ)</b></div>`;
+  const costCell = isMsg
+    ? `<div class="fp-cell"><span>ต้นทุน / ข้อความ (FB)</span><b>${msgs ? fmtB(fbSpend / msgs) : '-'}</b></div>`
+    : `<div class="fp-cell"><span>เข้าชมโครงการ / ต้นทุน</span><b>${fmtN(visits)} ราย • ${contacts ? fmtB(fbSpend / contacts) : '-'}</b></div>`;
+  const ytd = sum(keys.map(k => sum(PAGES[k][ch])));
+
+  const vals = MONTHS.map((_, i) => sum(keys.map(k => PAGES[k][ch][i])));
+  const W = 258, H = 56, pad = 6, hi = Math.max(1, ...vals), slot = (W - pad * 2) / vals.length;
+  const color = isMsg ? '#4c8bf5' : '#1f9d98';
+  const bars = vals.map((v, i) => {
+    const h = (v / hi) * (H - pad * 2), sel = state.month === 'all' || state.month === i;
+    return `<rect x="${(pad + slot * i + slot * 0.2).toFixed(1)}" y="${(H - pad - h).toFixed(1)}" width="${(slot * 0.6).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${color}" opacity="${sel ? 1 : 0.3}"/>`;
+  }).join('');
+
+  return `
+    <div class="fp-head"><div class="fp-logo" style="background:${isMsg ? '#dbeafe' : '#dcfce7'};color:${isMsg ? '#1d4ed8' : '#15803d'}">${isMsg ? '💬' : '📱'}</div>
+      <div><b>${isMsg ? 'ข้อความทักเพจ' : 'ข้อมูลติดต่อ (Contact)'}</b><small>${periodLabel()} • ${state.scope === 'all' ? 'ทั้ง 2 เพจ' : PAGES[state.scope].name}</small></div></div>
+    <div class="fp-big">${fmtN(val)} ${unit}</div>
+    ${chip}
+    <div class="fp-grid">
+      ${pageRows}
+      ${convCell}
+      ${costCell}
+      <div class="fp-cell"><span>สะสมรวมทั้งปี</span><b>${fmtN(ytd)} ${unit}</b></div>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${bars}</svg>
+    <div class="fp-note">${isMsg ? 'จำนวนข้อความ' : 'ข้อมูลติดต่อ'}รายเดือน ม.ค. – ${MONTHS[MONTHS.length - 1]} 2569 • แท่งเข้ม = เดือนที่เลือก</div>`;
+}
+
 function showFollowerPopup(row) {
   const pop = document.getElementById('folPop');
-  pop.innerHTML = row.dataset.pop === 'ad' ? adPopupHtml(row.dataset.ch) : followerPopupHtml(row.dataset.k);
+  pop.innerHTML = row.dataset.pop === 'ad' ? adPopupHtml(row.dataset.ch) : row.dataset.pop === 'msg' ? msgPopupHtml(row.dataset.ch) : followerPopupHtml(row.dataset.k);
   const r = row.getBoundingClientRect(), pw = Math.min(290, window.innerWidth - 24), gap = 12;
   pop.style.width = pw + 'px';
   const card = row.closest('.kpi').getBoundingClientRect();
@@ -485,7 +542,7 @@ function hideFollowerPopup(force = false) {
 function bindFollowerPopup() {
   pinnedFolRow = null;
   hideFollowerPopup(true);
-  document.querySelectorAll('#kFolRows .fol-row, #kSpendRows .fol-row').forEach(row => {
+  document.querySelectorAll('#kFolRows .fol-row, #kSpendRows .fol-row, #kMsgRows .fol-row').forEach(row => {
     row.addEventListener('mouseenter', () => { if (!pinnedFolRow) showFollowerPopup(row); });
     row.addEventListener('mouseleave', () => hideFollowerPopup());
     row.addEventListener('focus', () => { if (!pinnedFolRow) showFollowerPopup(row); });
